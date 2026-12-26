@@ -3444,6 +3444,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (mode === "survey") {
       let Q = []; try { Q = JSON.parse((f.survey || {}).stringValue || "[]"); } catch (e) {}
       const anon = (f.anon || {}).booleanValue === true;
+      const closeAt = (f.closeAt || {}).stringValue || "", closedF = (f.closed || {}).booleanValue === true;
+      const fmtDT = iso => { const d = new Date(iso); if (isNaN(d)) return ""; const h = d.getHours(), m = String(d.getMinutes()).padStart(2, "0"); let hj = ""; try { hj = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(d); } catch (e) {} return ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][d.getDay()] + " " + hj + " — الساعة " + ((h % 12) || 12) + ":" + m + (h < 12 ? " ص" : " م"); };
+      if (closedF || (closeAt && Date.now() > new Date(closeAt).getTime())) {
+        page.innerHTML = '<div class="ack-card" style="text-align:center;"><div class="ack-school">مدرسة عطاء بن أبي رباح المتوسطة</div><div style="font-size:54px; margin:10px 0;">🔒</div><h1>' + esc(title) + '</h1><div class="ack-body" style="text-align:center; font-weight:700;">' + (closedF ? "تم إغلاق هذا الاستبيان ولم يعد يستقبل ردودًا." : "انتهت فترة الاستبيان في " + esc(fmtDT(closeAt)) + " ولم يعد يستقبل ردودًا.") + "</div></div>";
+        return;
+      }
       const qh = (q, i) => { const nm = "svq" + i, req = q.req ? ' <span class="sv-req">*</span>' : "", O = (q.o || []);
         let inp = "";
         if (q.k === "radio" || q.k === "yesno") inp = (q.k === "yesno" ? ["نعم", "لا"] : O).map((o, j) => '<label class="sv-opt"><input type="radio" name="' + nm + '" value="' + esc(o) + '"><span>' + esc(o) + "</span></label>").join("");
@@ -3457,6 +3463,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       page.innerHTML = '<div class="ack-card"><div class="ack-school">مدرسة عطاء بن أبي رباح المتوسطة</div><h1>📊 ' + esc(title) + "</h1>" + (date ? '<div class="ack-date">' + esc(date) + "</div>" : "") +
         (body ? '<div class="ack-body">' + esc(body).replace(/\n/g, "<br>") + "</div>" : "") +
         (anon ? '<div class="sv-anon">🔒 استبيان سرّي — لا تظهر إجاباتك مقرونة باسمك</div>' : "") +
+        (closeAt ? '<div class="sv-anon" style="background:#fff4e0; color:#8a5300;">⏰ آخر موعد للرد: ' + esc(fmtDT(closeAt)) + "</div>" : "") +
         '<div class="ack-form"><label for="ackCivil">أدخل رقم السجل المدني للتحقق من أنك من المشمولين بالاستبيان</label><input id="ackCivil" type="text" inputmode="numeric" maxlength="10" placeholder="رقم السجل المدني" autocomplete="off"></div>' +
         '<div class="sv-qs">' + Q.map(qh).join("") + "</div>" +
         '<div class="ack-form"><button id="ackBtn">📤 إرسال الإجابات</button><div class="ack-msg" id="ackMsg"></div></div></div>';
@@ -3476,6 +3483,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (q.req && empty) { msg("أجب عن السؤال رقم " + (i + 1) + " — إجابته مطلوبة"); const el = page.querySelector('.sv-q[data-i="' + i + '"]'); if (el) { el.classList.add("sv-miss"); el.scrollIntoView({ behavior: "smooth", block: "center" }); } return; }
           A.push(v); }
         page.querySelectorAll(".sv-miss").forEach(x => x.classList.remove("sv-miss"));
+        if (closeAt && Date.now() > new Date(closeAt).getTime()) { msg("انتهت فترة الاستبيان — لم يعد يستقبل ردودًا"); return; }
         const b = document.getElementById("ackBtn"); b.disabled = true; msg("جاري الإرسال…", true);
         try { const h = await ackHash(civil, id); if (!hashes[h]) { msg("رقم السجل المدني غير مسجّل ضمن المشمولين بهذا الاستبيان — تأكد من الرقم"); b.disabled = false; return; }
           const url = base + "acks?documentId=" + encodeURIComponent(id + "_" + h) + "&key=" + cfg.apiKey;
@@ -5531,7 +5539,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     data.notices.unshift({ id, title, date: iso, createdAt: Date.now(), recipients: { [teacher]: h }, acks: {}, single: true });
     saveData();
     try { ackRenderList(); } catch (e) {}
-    return location.origin + location.pathname + "?ack=" + id + "&v=" + (window.APP_BUILD || "");
+    return ackBaseUrl() + "?ack=" + id + "&v=" + (window.APP_BUILD || "");
   }
   function ackSuffixFor(link) { return link ? "\n\n🔗 للاطلاع وتأكيد الاستلام برقم السجل المدني:\n" + link : ""; }
   // يرسل واتساب، ويُرفق رابط التأكيد إن أمكن (تُفتح النافذة فوراً ثم يُحمَّل الرابط حتى لا يمنعها المتصفح)
@@ -10951,7 +10959,19 @@ ${contentEl.innerHTML}
   const nfAck = { key: "", id: "", link: "", busy: false };
   function ackKeyNow() { return document.getElementById("nfTitle").value.trim() + "\u0001" + document.getElementById("nfBody").value.trim(); }
   function ackRecipients() { return data.teachers.filter(t => /^\d{10}$/.test(((data.teacherCivil || {})[t] || ""))); }
-  function ackBaseUrl() { return location.origin + location.pathname; }
+  function ackBaseUrl() {
+    /* رابط صفحة المعلم: على الويب نستخدم عنوان النشر الفعلي (مهما اختلف عن عنوان المشروع الأصلي)،
+       ونقطع index.html؛ وعند الفتح المحلي file:// نستخدم الرابط العام للمشروع الثاني بدل مسار جهاز الإدارة. */
+    var PUBLIC = "https://shark71-bot.github.io/wakeel-Ahmed/";
+    try {
+      if (/^https?:$/.test(location.protocol) && location.origin && location.origin !== "null") {
+        var p = location.pathname.replace(/index\.html$/i, "");
+        if (p.charAt(p.length - 1) !== "/") p += "/";
+        return location.origin + p;
+      }
+    } catch (e) {}
+    return PUBLIC;
+  }
   function ackUpdateInfo() {
     const on = document.getElementById("nfAckOn").checked;
     const rec = ackRecipients();
@@ -13286,25 +13306,27 @@ body { font-family: "Sakkal Majalla", "Traditional Arabic", Arial, sans-serif; f
       '<button type="button" class="svb-mini" data-qa="up"' + (i ? "" : " disabled") + '>⬆️</button><button type="button" class="svb-mini" data-qa="down">⬇️</button><button type="button" class="svb-mini" data-qa="dup">📄 تكرار</button><button type="button" class="svb-mini" data-qa="del" style="color:#b42318;">🗑️</button></div></div>';
     const chips = (L, h) => L.length ? '<div style="font-weight:800; color:#174a59; margin:8px 0 4px;">' + h + ' <button type="button" class="svb-mini" data-svall="' + L[0].kind + '">تحديد الكل</button> <button type="button" class="svb-mini" data-svnone="' + L[0].kind + '">إلغاء الكل</button></div><div class="at-chips" style="display:flex; flex-wrap:wrap; gap:6px;">' + L.map(x => { const on = atUi.svSel.has(x.who), bad = !/^\d{10}$/.test(x.civil); return '<button type="button" class="export-btn" data-svp="' + acEsc(x.who) + '" style="width:auto; flex:none; padding:5px 10px;' + (on ? " background:#174a59; color:#fff;" : "") + (bad ? " opacity:.55;" : "") + '" title="' + (bad ? "لا يوجد سجل مدني" : "") + '">' + (on ? "✓ " : "") + acEsc(x.who) + (bad ? " ⚠️" : "") + "</button>"; }).join("") + "</div>" : "";
     atM.innerHTML = '<div class="wem-box" style="max-width:720px;"><div class="wem-head"><div class="wem-top"><b>📊 الاستبيانات</b><button type="button" class="wem-x" data-at-close>✕</button></div></div><div class="wem-body">' + svModeBar() +
-      '<div class="rm-sec">➕ استبيان جديد</div>' +
+      (D.editId ? '<div class="rm-sec" style="background:#fff4e0; color:#8a5300;">✏️ تعديل الاستبيان: ' + acEsc((svList().find(x => x.id === D.editId) || {}).title || D.title) + "</div>" : '<div class="rm-sec">➕ استبيان جديد</div>') +
       '<label class="rm-num" style="display:block;">عنوان الاستبيان<input type="text" id="svTitle" maxlength="90" style="width:100%;" value="' + acEsc(D.title) + '" placeholder="مثال: استبيان رضا المعلمين عن البرامج التدريبية"></label>' +
       '<label class="rm-num" style="display:block; margin-top:6px;">وصف أو تعليمات (اختياري)<textarea id="svDesc" rows="2" style="width:100%; box-sizing:border-box; font:inherit; padding:7px 9px; border:1.5px solid #c9d8d5; border-radius:9px;">' + acEsc(D.desc) + "</textarea></label>" +
+      '<label class="rm-num" style="display:block; margin-top:6px;">⏰ آخر موعد للرد (اختياري — يُغلق الاستبيان تلقائيًا بعده)<input type="datetime-local" id="svClose" value="' + acEsc(D.closeAt || "") + '" style="width:100%;"></label>' +
       '<label style="display:flex; gap:6px; align-items:center; margin:8px 0; font-weight:700;"><input type="checkbox" id="svAnon"' + (D.anon ? " checked" : "") + "> 🔒 استبيان سرّي (تظهر النتائج مجمّعة دون ربط الإجابات بالأسماء)</label>" +
       '<div class="rm-sec">❓ الأسئلة (' + D.Q.length + ')</div><div id="svQs">' + D.Q.map(qEd).join("") + '</div><button type="button" class="export-btn" id="svAddQ" style="width:auto; flex:none;">➕ إضافة سؤال</button>' +
       '<div class="rm-sec" style="margin-top:12px;">👥 المشمولون (' + P.filter(x => atUi.svSel.has(x.who)).length + ")</div>" + chips(P.filter(x => x.kind === "t"), "👨‍🏫 المعلمون") + chips(P.filter(x => x.kind === "a"), "🏢 الهيئة الإدارية") +
       '<div class="rm-sec" style="margin-top:12px;">📤 طريقة الإرسال</div>' +
       '<label class="sv-opt"><input type="radio" name="svSend" value="group"' + (D.send !== "each" ? " checked" : "") + "><span><b>رابط واحد للقروب</b> — ترسله في قروب واتساب، ولا يستطيع الرد إلا من اسمه ضمن المشمولين (يتحقق بالسجل المدني).</span></label>" +
       '<label class="sv-opt"><input type="radio" name="svSend" value="each"' + (D.send === "each" ? " checked" : "") + "><span><b>رابط خاص لكل شخص</b> — يُرسل لكل واحد على جواله عبر واتساب.</span></label>" +
-      '<div class="vp-btns" style="margin-top:10px;"><button type="button" class="export-btn" id="svCreate" style="background:#174a59; color:#fff;">📊 إنشاء الاستبيان</button><button type="button" class="export-btn" id="svReset">🧹 تفريغ النموذج</button></div><div id="svMsg" style="font-weight:700; margin-top:6px;"></div>' +
+      '<div class="vp-btns" style="margin-top:10px;"><button type="button" class="export-btn" id="svCreate" style="background:#174a59; color:#fff;">' + (D.editId ? "💾 حفظ التعديلات وتحديث الرابط" : "📊 إنشاء الاستبيان") + '</button>' + (D.editId ? '<button type="button" class="export-btn" id="svEdCancel">✖ إلغاء التعديل</button>' : '<button type="button" class="export-btn" id="svReset">🧹 تفريغ النموذج</button>') + '</div><div id="svMsg" style="font-weight:700; margin-top:6px;"></div>' +
       '<div class="rm-sec" style="margin-top:14px;">📁 المحفوظ: الاستبيانات (' + arc.length + ")</div>" +
-      (arc.length ? arc.map(x => { const n = Object.keys(x.resp || {}).length, T = (x.recips || []).length; return '<button type="button" class="export-btn" data-svopen="' + x.id + '" style="display:flex; width:100%; justify-content:space-between; margin:5px 0; text-align:right;"><span>📊 ' + acEsc(x.title) + ' <small style="color:#667;">— ' + acEsc(atWhen(x.date)) + (x.send === "group" ? " — رابط القروب" : "") + (x.anon ? " — 🔒 سرّي" : "") + '</small></span><span class="rm-next" style="background:#e8f6ee; color:#146c3a;">' + n + " / " + T + "</span></button>"; }).join("") : '<div class="sched-hint">لا توجد استبيانات محفوظة بعد.</div>') +
+      (arc.length ? arc.map(x => { const n = Object.keys(x.resp || {}).length, T = (x.recips || []).length; return '<button type="button" class="export-btn" data-svopen="' + x.id + '" style="display:flex; width:100%; justify-content:space-between; margin:5px 0; text-align:right;"><span>📊 ' + acEsc(x.title) + ' <small style="color:#667;">— ' + acEsc(atWhen(x.date)) + (x.send === "group" ? " — رابط القروب" : "") + (x.anon ? " — 🔒 سرّي" : "") + (svIsClosed(x) ? " — ⛔ مغلق" : x.closeAt ? " — ⏰ يُغلق " + acEsc(svDT(x.closeAt)) : "") + '</small></span><span class="rm-next" style="background:#e8f6ee; color:#146c3a;">' + n + " / " + T + "</span></button>"; }).join("") : '<div class="sched-hint">لا توجد استبيانات محفوظة بعد.</div>') +
       "</div></div>";
     svBindModes();
     const D2 = () => svDraft();
     document.getElementById("svTitle").oninput = e => { D2().title = e.target.value; svSaveSoon(); };
     document.getElementById("svDesc").oninput = e => { D2().desc = e.target.value; svSaveSoon(); };
     document.getElementById("svAnon").onchange = e => { D2().anon = e.target.checked; svSaveSoon(); };
-    atM.querySelectorAll('input[name="svSend"]').forEach(r => r.onchange = () => { D2().send = r.value; svSaveSoon(); });
+    document.getElementById("svClose").onchange = e => { D2().closeAt = e.target.value; svSaveSoon(); };
+    atM.querySelectorAll('input[name="svSend"]').forEach(r => { if (D.editId) r.disabled = true; r.onchange = () => { D2().send = r.value; svSaveSoon(); }; });
     const qs = document.getElementById("svQs");
     qs.oninput = e => { const box = e.target.closest("[data-qi]"); if (!box) return; const q = D2().Q[+box.dataset.qi], k = e.target.dataset.qf; if (!q || !k) return;
       if (k === "t") q.t = e.target.value; else if (k === "o") q.o = e.target.value.split("\n").map(x => x.trim()).filter((x, i, a) => x || i < a.length - 1); svSaveSoon(); };
@@ -13320,11 +13342,13 @@ body { font-family: "Sakkal Majalla", "Traditional Arabic", Arial, sans-serif; f
     atM.querySelectorAll("[data-svp]").forEach(b => b.onclick = () => { const w = b.dataset.svp; if (atUi.svSel.has(w)) atUi.svSel.delete(w); else atUi.svSel.add(w); svRender(); });
     atM.querySelectorAll("[data-svall]").forEach(b => b.onclick = () => { P.filter(x => x.kind === b.dataset.svall).forEach(x => atUi.svSel.add(x.who)); svRender(); });
     atM.querySelectorAll("[data-svnone]").forEach(b => b.onclick = () => { P.filter(x => x.kind === b.dataset.svnone).forEach(x => atUi.svSel.delete(x.who)); svRender(); });
-    document.getElementById("svReset").onclick = e => { const b = e.currentTarget; if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "⚠️ تأكيد التفريغ"; return; } data.svDraft = null; saveData(); svRender(); };
+    const ec = document.getElementById("svEdCancel"); if (ec) ec.onclick = () => { const id = D.editId; data.svDraft = null; atUi.svSel = null; saveData(); atUi.svCur = id; svRender(); };
+    const rs = document.getElementById("svReset"); if (rs) rs.onclick = e => { const b = e.currentTarget; if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "⚠️ تأكيد التفريغ"; return; } data.svDraft = null; saveData(); svRender(); };
     document.getElementById("svCreate").onclick = svCreate;
     atM.querySelectorAll("[data-svopen]").forEach(b => b.onclick = () => { atUi.svCur = b.dataset.svopen; svRender(); });
   }
   async function svCreate() {
+    if (svDraft().editId) return svUpdate();
     const D = svDraft(), msgEl = document.getElementById("svMsg"), err = t => { msgEl.style.color = "#b3261e"; msgEl.textContent = "⚠️ " + t; };
     const title = (D.title || "").trim(); if (!title) return err("اكتب عنوان الاستبيان");
     const Q = D.Q.map(q => ({ t: (q.t || "").trim(), k: q.k, o: SV_OPT(q.k) ? (q.o || []).map(x => x.trim()).filter(Boolean) : [], req: !!q.req }));
@@ -13334,8 +13358,10 @@ body { font-family: "Sakkal Majalla", "Traditional Arabic", Arial, sans-serif; f
     if (!ok.length) return err("لا يوجد مشمول محدد له سجل مدني");
     const btn = document.getElementById("svCreate"); btn.disabled = true; msgEl.style.color = "#174a59"; msgEl.textContent = "جارٍ إنشاء الاستبيان…";
     const send = D.send === "each" ? "each" : "group", date = todayISODate(), whenTxt = atWhen(date);
-    const sv = { id: "sv" + Date.now().toString(36), title, desc: (D.desc || "").trim(), anon: !!D.anon, Q, send, date, createdAt: Date.now(), recips: [], hmap: {}, resp: {}, skipped: skip };
-    const doc = (hashes, body) => ({ title, body, dateText: whenTxt, hashes, createdAt: new Date().toISOString(), mode: "survey", survey: JSON.stringify(Q), anon: sv.anon });
+    const closeIso = D.closeAt ? new Date(D.closeAt).toISOString() : "";
+    if (closeIso && new Date(closeIso).getTime() <= Date.now()) return err("آخر موعد للرد يجب أن يكون في المستقبل"), btn && (btn.disabled = false);
+    const sv = { id: "sv" + Date.now().toString(36), title, desc: (D.desc || "").trim(), anon: !!D.anon, Q, send, date, createdAt: Date.now(), recips: [], hmap: {}, resp: {}, skipped: skip, closeAt: closeIso, closed: false };
+    const doc = (hashes, body) => ({ title, body, dateText: whenTxt, hashes, createdAt: new Date().toISOString(), mode: "survey", survey: JSON.stringify(Q), anon: sv.anon, closeAt: closeIso, closed: false });
     try {
       if (send === "group") {
         const id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-6), H = {};
@@ -13351,6 +13377,49 @@ body { font-family: "Sakkal Majalla", "Traditional Arabic", Arial, sans-serif; f
       svList().push(sv); data.svDraft = null; saveData(); atUi.svCur = sv.id; atUi.svSel = null; svRender();
       showToast("تم إنشاء الاستبيان" + (skip.length ? " — تُرك " + skip.length + " بلا سجل مدني" : ""));
     } catch (e) { console.error(e); btn.disabled = false; err("تعذر إنشاء الاستبيان — تحقق من الاتصال"); }
+  }
+  async function svUpdate() {
+    const D = svDraft(), sv = svList().find(x => x.id === D.editId), msgEl = document.getElementById("svMsg"), err = t => { msgEl.style.color = "#b3261e"; msgEl.textContent = "⚠️ " + t; };
+    if (!sv) { data.svDraft = null; saveData(); return svRender(); }
+    const title = (D.title || "").trim(); if (!title) return err("اكتب عنوان الاستبيان");
+    const Q = D.Q.map(q => ({ t: (q.t || "").trim(), k: q.k, o: SV_OPT(q.k) ? (q.o || []).map(x => x.trim()).filter(Boolean) : [], req: !!q.req }));
+    for (let i = 0; i < Q.length; i++) { if (!Q[i].t) return err("اكتب نص السؤال رقم " + (i + 1)); if (SV_OPT(Q[i].k) && Q[i].o.length < 2) return err("أضف خيارين على الأقل للسؤال رقم " + (i + 1)); }
+    if (!(window.__fbdb && window.__fbauth && window.__fbauth.currentUser)) return err("حفظ التعديلات يحتاج الاتصال بالسحابة وتسجيل الدخول");
+    const P = svPeople().filter(x => atUi.svSel.has(x.who)), ok = P.filter(x => /^\d{10}$/.test(x.civil)), skip = P.filter(x => !ok.includes(x)).map(x => x.who);
+    if (!ok.length) return err("لا يوجد مشمول محدد له سجل مدني");
+    const btn = document.getElementById("svCreate"); btn.disabled = true; msgEl.style.color = "#174a59"; msgEl.textContent = "جارٍ حفظ التعديلات…";
+    const anon = !!D.anon, desc = (D.desc || "").trim(), whenTxt = atWhen(sv.date), closeIso = D.closeAt ? new Date(D.closeAt).toISOString() : "";
+    const doc = (hashes, body) => ({ title, body, dateText: whenTxt, hashes, createdAt: new Date().toISOString(), mode: "survey", survey: JSON.stringify(Q), anon, closeAt: closeIso, closed: !!sv.closed });
+    try {
+      const hmap = {}, recips = [];
+      if (sv.send === "group") {
+        const id = sv.groupId, H = {};
+        for (const x of ok) { const hh = await ackHash(x.civil, id); H[hh] = x.who; hmap[id + "|" + hh] = x.who; recips.push({ who: x.who, kind: x.kind, ackId: id }); msgEl.textContent = "جارٍ التجهيز… " + recips.length + " / " + ok.length; }
+        await window.__fbdb.collection("notices").doc(id).set(doc(H, desc));
+      } else {
+        await Promise.all(ok.map(async x => { const old = sv.recips.find(r => r.who === x.who), id = old ? old.ackId : Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-6), hh = await ackHash(x.civil, id);
+          await window.__fbdb.collection("notices").doc(id).set(doc({ [hh]: x.who }, "المكرم / " + x.full + " وفقه الله\nالسلام عليكم ورحمة الله وبركاته\n\n" + (desc ? desc + "\n\n" : "") + "نأمل التكرم بالإجابة عن الاستبيان التالي."));
+          hmap[id + "|" + hh] = x.who; recips.push({ who: x.who, kind: x.kind, ackId: id, sentAt: old ? old.sentAt || 0 : 0 }); }));
+        recips.sort((a, b) => a.who.localeCompare(b.who, "ar"));
+      }
+      Object.assign(sv, { title, desc, anon, Q, recips, hmap, skipped: skip, editedAt: Date.now(), closeAt: closeIso });
+      data.svDraft = null; atUi.svSel = null; saveData(); atUi.svCur = sv.id; atUi.svTab = "q"; svRender();
+      showToast("تم حفظ التعديلات — الرابط نفسه أصبح يعرض الاستبيان المعدّل");
+    } catch (e) { console.error(e); btn.disabled = false; err("تعذر حفظ التعديلات — تحقق من الاتصال"); }
+  }
+  const svLocal = iso => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return ""; const z = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); };
+  const svIsClosed = sv => !!sv.closed || (!!sv.closeAt && Date.now() > new Date(sv.closeAt).getTime());
+  const svDT = iso => { const d = new Date(iso); if (isNaN(d)) return ""; const v = svLocal(iso).slice(0, 10); return atWhen(v) + " — الساعة " + rmFmt(d.getHours() * 60 + d.getMinutes()); };
+  async function svSetDocs(sv, fields) {
+    if (!(window.__fbdb && window.__fbauth && window.__fbauth.currentUser)) { showToast("يحتاج الاتصال بالسحابة وتسجيل الدخول"); return false; }
+    const ids = sv.send === "group" ? [sv.groupId] : [...new Set(sv.recips.map(r => r.ackId))];
+    try { await Promise.all(ids.map(id => window.__fbdb.collection("notices").doc(id).set(fields, { merge: true }))); return true; } catch (e) { console.error(e); showToast("تعذر التحديث — تحقق من الاتصال"); return false; }
+  }
+  function svQPreview(sv) {
+    const T = Object.fromEntries(SV_TYPES);
+    return (sv.desc ? '<div class="sched-hint" style="text-align:right;">' + acEsc(sv.desc).replace(/\n/g, "<br>") + "</div>" : "") + sv.Q.map((q, i) => '<div class="sv-q"><div class="sv-qt">' + (i + 1) + ". " + acEsc(q.t) + (q.req ? ' <span class="sv-req">*</span>' : "") + ' <small style="color:#667; font-weight:600;">— ' + acEsc(T[q.k] || q.k) + (q.req ? "" : " — اختياري") + "</small></div>" +
+      ((q.k === "yesno" ? ["نعم", "لا"] : q.o || []).map(o => '<div class="sv-opt" style="cursor:default;"><span>' + (q.k === "check" ? "☐" : "◯") + "</span><span>" + acEsc(o) + "</span></div>").join("")) +
+      (q.k === "rate" ? '<div class="sv-rate">' + [1, 2, 3, 4, 5].map(v => "<label><span>" + v + "</span></label>").join("") + "</div>" : "") + "</div>").join("");
   }
   const svUrl = id => ackBaseUrl() + "?ack=" + id + "&v=" + (window.APP_BUILD || "");
   async function svSync(sv, quiet) {
@@ -13401,27 +13470,44 @@ body { font-family: "Sakkal Majalla", "Traditional Arabic", Arial, sans-serif; f
     openExternalLink(phone ? "https://wa.me/" + nfWaPhone(phone) + "?text=" + encodeURIComponent(txt) : "https://wa.me/?text=" + encodeURIComponent(txt));
   }
   function svRenderOne(sv) {
-    const n = Object.keys(sv.resp || {}).length, T = sv.recips.length, tab = atUi.svTab || "sum";
+    const n = Object.keys(sv.resp || {}).length, T = sv.recips.length, tab = atUi.svTab || (n ? "sum" : "q");
     const pend = sv.recips.filter(r => !(sv.resp || {})[r.who]);
     atM.innerHTML = '<div class="wem-box" style="max-width:820px;"><div class="wem-head"><div class="wem-top"><b>📊 ' + acEsc(sv.title) + '</b><button type="button" class="wem-x" data-at-close>✕</button></div><div style="font-size:13px; color:#cfe3e6;">' + acEsc(atWhen(sv.date)) + (sv.anon ? " — 🔒 سرّي" : "") + (sv.send === "group" ? " — رابط واحد للقروب" : " — رابط لكل شخص") + "</div></div><div class='wem-body'>" +
       '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;"><span class="rm-next" style="background:#e8f6ee; color:#146c3a;">✅ أجاب: ' + n + '</span><span class="rm-next" style="background:#fff4e0; color:#8a5300;">⏳ لم يُجب: ' + (T - n) + '</span><span class="rm-next">📈 الاستجابة: ' + (T ? Math.round(n / T * 100) : 0) + "%</span></div>" +
       '<div class="vp-btns">' + (sv.send === "group" ? '<button type="button" class="export-btn" id="svWaG" style="background:#1f8f4e; color:#fff;">📲 إرسال الرابط للقروب</button><button type="button" class="export-btn" id="svCopy">📋 نسخ الرابط</button>' : "") +
-      '<button type="button" class="export-btn" id="svSyncB">🔄 تحديث الردود</button><button type="button" class="export-btn" id="svPrint">🖨️ طباعة النتائج</button><button type="button" class="export-btn" id="svPdf">📄 PDF</button><button type="button" class="export-btn" id="svBack">↩️ الاستبيانات</button></div>' +
-      '<div style="display:flex; gap:6px; margin:12px 0 4px;"><button type="button" class="export-btn" data-svt="sum" style="' + (tab === "sum" ? "background:#174a59; color:#fff;" : "") + '">📊 الملخص</button><button type="button" class="export-btn" data-svt="resp" style="' + (tab === "resp" ? "background:#174a59; color:#fff;" : "") + '">📋 الردود (' + n + ')</button><button type="button" class="export-btn" data-svt="who" style="' + (tab === "who" ? "background:#174a59; color:#fff;" : "") + '">👥 المشمولون</button></div>' +
-      (tab === "sum" ? (n ? svSummaryHTML(sv) : '<div class="sched-hint">لم تصل أي ردود بعد — اضغط «🔄 تحديث الردود».</div>')
+      '<button type="button" class="export-btn" id="svSyncB">🔄 تحديث الردود</button><button type="button" class="export-btn" id="svPrint">🖨️ طباعة النتائج</button><button type="button" class="export-btn" id="svPdf">📄 PDF</button><button type="button" class="export-btn" id="svPrintA">🖨️ طباعة الإجابات فقط</button><button type="button" class="export-btn" id="svPdfA">📄 PDF الإجابات</button><button type="button" class="export-btn" id="svBack">↩️ الاستبيانات</button></div>' +
+      '<div style="border:1.5px solid ' + (svIsClosed(sv) ? "#e3a29b; background:#fdecea;" : "#b9dcc6; background:#eef8f1;") + ' border-radius:12px; padding:8px 10px; margin:10px 0 0;"><div style="font-weight:800; color:' + (svIsClosed(sv) ? "#b42318" : "#146c3a") + ';">' + (sv.closed ? "🔒 الاستبيان مغلق — لا يستقبل ردودًا" : svIsClosed(sv) ? "🔒 انتهت فترة الاستبيان في " + acEsc(svDT(sv.closeAt)) : "🟢 الاستبيان مفتوح" + (sv.closeAt ? " — يُغلق تلقائيًا في " + acEsc(svDT(sv.closeAt)) : " — بلا موعد إغلاق")) + "</div>" +
+        '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px;"><label style="font-size:13px; font-weight:700;">⏰ موعد الإغلاق <input type="datetime-local" id="svCloseAt" value="' + acEsc(svLocal(sv.closeAt)) + '" style="font:inherit; padding:4px 6px; border:1.5px solid #c9d8d5; border-radius:8px;"></label><button type="button" class="export-btn" id="svCloseSet" style="width:auto; flex:none;">💾 حفظ الموعد</button>' +
+        (sv.closeAt ? '<button type="button" class="export-btn" id="svCloseClr" style="width:auto; flex:none;">✖ إلغاء الموعد</button>' : "") +
+        (sv.closed ? '<button type="button" class="export-btn" id="svReopen" style="width:auto; flex:none; background:#146c3a; color:#fff;">🔓 إعادة فتح الاستبيان</button>' : '<button type="button" class="export-btn" id="svCloseNow" style="width:auto; flex:none; background:#b42318; color:#fff;">🔒 إغلاق الاستبيان الآن</button>') + "</div></div>" +
+      '<div style="display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 4px;"><button type="button" class="export-btn" data-svt="q" style="' + (tab === "q" ? "background:#174a59; color:#fff;" : "") + '">📝 الأسئلة</button><button type="button" class="export-btn" data-svt="sum" style="' + (tab === "sum" ? "background:#174a59; color:#fff;" : "") + '">📊 الملخص</button><button type="button" class="export-btn" data-svt="resp" style="' + (tab === "resp" ? "background:#174a59; color:#fff;" : "") + '">📋 الردود (' + n + ')</button><button type="button" class="export-btn" data-svt="who" style="' + (tab === "who" ? "background:#174a59; color:#fff;" : "") + '">👥 المشمولون</button></div>' +
+      (tab === "q" ? svQPreview(sv) : tab === "sum" ? (n ? svSummaryHTML(sv) : '<div class="sched-hint">لم تصل أي ردود بعد — اضغط «🔄 تحديث الردود».</div>')
         : tab === "resp" ? '<div class="hq-box"><div class="hq-cap">📋 ردود الاستبيان<span>' + acEsc(sv.title) + "</span></div>" + svRespTable(sv) + "</div>"
         : '<div style="display:flex; flex-wrap:wrap; gap:6px;">' + sv.recips.map(r => { const did = !!(sv.resp || {})[r.who]; return '<span class="rm-next" style="' + (did ? "background:#e8f6ee; color:#146c3a;" : "") + '">' + (did ? "✅ " : "⏳ ") + acEsc(r.who) + (sv.send === "each" ? ' <button type="button" class="export-btn" data-svwa="' + acEsc(r.who) + '" style="padding:1px 6px; width:auto; flex:none;">' + (did ? "📲" : r.sentAt ? "🔁 إعادة" : "📲 إرسال") + "</button>" : "") + "</span>"; }).join("") + "</div>" +
           (pend.length ? '<div style="font-size:13px; color:#8a5300; margin-top:8px;">لم يُجب بعد: ' + pend.map(r => acEsc(r.who)).join("، ") + "</div>" : "") +
           (sv.skipped && sv.skipped.length ? '<div style="font-size:12px; color:#9a2f23; margin-top:6px;">لم يُشمل (لا يوجد سجل مدني): ' + sv.skipped.map(acEsc).join("، ") + "</div>" : "")) +
-      '<div class="vp-btns" style="margin-top:14px;"><button type="button" class="export-btn" id="svClone">📄 نسخ كاستبيان جديد</button><button type="button" class="export-btn" id="svDel" style="color:#b42318;">🗑️ حذف الاستبيان</button></div></div></div>';
+      '<div class="vp-btns" style="margin-top:14px;"><button type="button" class="export-btn" id="svEdit" style="background:#8a5300; color:#fff;">✏️ تعديل الاستبيان</button><button type="button" class="export-btn" id="svClone">📄 نسخ وإرسال كاستبيان جديد</button><button type="button" class="export-btn" id="svDel" style="color:#b42318;">🗑️ حذف الاستبيان</button></div></div></div>';
     document.getElementById("svBack").onclick = () => { atUi.svCur = null; svRender(); };
     document.getElementById("svSyncB").onclick = () => svSync(sv).then(() => { if (!atM.hidden) svRender(); });
     document.getElementById("svPrint").onclick = () => wpOpenDoc(wpShellDoc("نتائج " + sv.title, svPages(sv), { fitSafe: true }), "استبيان_" + sv.date);
     document.getElementById("svPdf").onclick = () => erExport("pdf", "نتائج " + sv.title, svPages(sv), false);
+    const ansOnly = () => { if (!n) { showToast("لا توجد إجابات للطباعة — اضغط «🔄 تحديث الردود»"); return null; } return wpGenericPage("إجابات استبيان: " + sv.title, '<div style="text-align:center; font-size:13.5px; margin:-4px 0 8px;">عدد المستجيبين: <b>' + n + "</b> من " + T + (sv.anon ? " — 🔒 استبيان سرّي" : "") + "</div>" + svRespTable(sv, true), sv.date); };
+    const wide = sv.Q.length > 4;
+    document.getElementById("svPrintA").onclick = () => { const pg = ansOnly(); if (pg) wpOpenDoc(wpShellDoc("إجابات " + sv.title, pg, { fitSafe: true, landscape: wide }), "إجابات_استبيان_" + sv.date); };
+    document.getElementById("svPdfA").onclick = () => { const pg = ansOnly(); if (pg) erExport("pdf", "إجابات " + sv.title, pg, wide); };
     atM.querySelectorAll("[data-svt]").forEach(b => b.onclick = () => { atUi.svTab = b.dataset.svt; svRender(); });
     const g = document.getElementById("svWaG"); if (g) g.onclick = () => svWa(sv, null);
     const cp = document.getElementById("svCopy"); if (cp) cp.onclick = () => { const u = svUrl(sv.groupId); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => showToast("نُسخ الرابط"), () => prompt("انسخ الرابط", u)); };
     atM.querySelectorAll("[data-svwa]").forEach(b => b.onclick = () => { const r = sv.recips.find(x => x.who === b.dataset.svwa); if (r) { svWa(sv, r); svRender(); } });
+    const apply = async (fields, okMsg) => { if (await svSetDocs(sv, fields)) { Object.assign(sv, fields); saveData(); svRender(); showToast(okMsg); } };
+    document.getElementById("svCloseSet").onclick = () => { const v = document.getElementById("svCloseAt").value; if (!v) { showToast("اختر التاريخ والوقت أولاً"); return; } const iso = new Date(v).toISOString(); if (new Date(iso).getTime() <= Date.now()) { showToast("الموعد يجب أن يكون في المستقبل — أو استخدم «إغلاق الآن»"); return; } apply({ closeAt: iso, closed: false }, "⏰ سيُغلق الاستبيان تلقائيًا في " + svDT(iso)); };
+    const cc = document.getElementById("svCloseClr"); if (cc) cc.onclick = () => apply({ closeAt: "" }, "أُلغي موعد الإغلاق");
+    const cn = document.getElementById("svCloseNow"); if (cn) cn.onclick = () => { if (cn.dataset.c !== "1") { cn.dataset.c = "1"; cn.textContent = "⚠️ اضغط للتأكيد"; return; } apply({ closed: true }, "🔒 أُغلق الاستبيان — لن يستقبل ردودًا"); };
+    const ro = document.getElementById("svReopen"); if (ro) ro.onclick = () => apply({ closed: false, closeAt: sv.closeAt && new Date(sv.closeAt).getTime() <= Date.now() ? "" : sv.closeAt || "" }, "🔓 أُعيد فتح الاستبيان");
+    document.getElementById("svEdit").onclick = e => {
+      const b = e.currentTarget;
+      if (n && b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "⚠️ وصلت " + n + " ردود — التعديل قد يُربك نتائجها. اضغط للمتابعة أو استخدم «نسخ وإرسال كاستبيان جديد»"; return; }
+      data.svDraft = { editId: sv.id, title: sv.title, desc: sv.desc, anon: sv.anon, send: sv.send, closeAt: svLocal(sv.closeAt), Q: JSON.parse(JSON.stringify(sv.Q)) }; atUi.svSel = new Set(sv.recips.map(r => r.who)); atUi.svCur = null; saveData(); svRender(); atM.querySelector(".wem-body").scrollTop = 0; };
     document.getElementById("svClone").onclick = () => { data.svDraft = { title: sv.title, desc: sv.desc, anon: sv.anon, send: sv.send, Q: JSON.parse(JSON.stringify(sv.Q)) }; atUi.svSel = new Set(sv.recips.map(r => r.who)); atUi.svCur = null; saveData(); svRender(); showToast("نُسخ الاستبيان إلى نموذج جديد — عدّل ثم أنشئه"); };
     const del = document.getElementById("svDel"); del.onclick = () => { if (del.dataset.c !== "1") { del.dataset.c = "1"; del.textContent = "⚠️ اضغط مرة أخرى لتأكيد الحذف"; return; } data.surveys = svList().filter(x => x.id !== sv.id); saveData(); atUi.svCur = null; svRender(); showToast("🗑️ حُذف الاستبيان"); };
     svBindModes();
@@ -17286,7 +17372,7 @@ window.ackHash = async function (civil, noticeId) {
   return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
 };
 /* ===== فحص وجود نسخة أحدث من المنصة (يتجاوز ذاكرة المتصفح المؤقتة) ===== */
-window.APP_BUILD = "2026-12-24-02";
+window.APP_BUILD = "2026-12-26-03";
   try { document.addEventListener("DOMContentLoaded", () => { const v = document.getElementById("appVer"); if (v) v.textContent = "الإصدار " + window.APP_BUILD; }); const v0 = document.getElementById("appVer"); if (v0) v0.textContent = "الإصدار " + window.APP_BUILD; } catch (e) {}
 (function () {
   if (location.protocol.indexOf("http") !== 0) return;
