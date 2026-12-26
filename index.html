@@ -1609,14 +1609,14 @@
     <div class="detail-header">
       <h2>إدارة الجدول</h2>
       <div style="display:flex; align-items:center; gap:8px;">
-        <button class="settings-btn" id="importScheduleBtn" aria-label="استيراد الجدول من ملف Excel" title="استيراد جدول الفصول من ملف Excel">
+        <button class="settings-btn" id="importScheduleBtn" aria-label="استيراد الجدول من ملف Excel أو JSON" title="استيراد جدول الفصول من ملف Excel أو JSON">
           <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>
         </button>
         <span class="count-pill" id="scheduleDetailCount">0 حصة</span>
       </div>
     </div>
-    <input type="file" id="importScheduleFile" accept=".xlsx,.xls" style="display:none">
-    <div class="sched-hint" style="margin-bottom:10px;">زر الاستيراد ↑ يقبل صيغتين ويتعرف عليهما تلقائياً:<br>١) <b>الجدول العام</b>: صف لكل معلم، العمود الأول اسمه، ثم أعمدة الأيام والحصص (من الأحد إلى الخميس، ٧ حصص لكل يوم)، وفي كل خلية اسم الفصل.<br>٢) <b>جداول الفصول</b>: كل ورقة باسم فصل، العمود الأول لليوم ثم الحصص، وفي كل خلية اسم المعلم.<br>نزّل «الجدول العام Excel» لتحصل على نموذج جاهز تعبّئه ثم تستورده.</div>
+    <input type="file" id="importScheduleFile" accept=".xlsx,.xls,.json" style="display:none">
+    <div class="sched-hint" style="margin-bottom:10px;">زر الاستيراد ↑ يقبل ثلاث صيغ ويتعرف عليها تلقائياً:<br>١) <b>الجدول العام</b>: صف لكل معلم، العمود الأول اسمه، ثم أعمدة الأيام والحصص (من الأحد إلى الخميس، ٧ حصص لكل يوم)، وفي كل خلية اسم الفصل.<br>٢) <b>جداول الفصول</b>: كل ورقة باسم فصل، العمود الأول لليوم ثم الحصص، وفي كل خلية اسم المعلم.<br>٣) <b>ملف JSON</b>: تصدير «جدول أحمد» (ملف النسخة الاحتياطية) — يُستورد الجدول الحالي فقط ويُستبدل جدول الفصول المستوردة، مع إضافة المعلمين والفصول الجديدة وجلب جوالاتهم وسجلاتهم المدنية إن وُجدت.<br>نزّل «الجدول العام Excel» لتحصل على نموذج جاهز تعبّئه ثم تستورده.</div>
     <div class="export-row">
       <button class="export-btn" id="openMasterView">🗓️ عرض الجدول العام</button>
       <button class="export-btn" id="tsMasterExportBtn">📄 الجدول العام Excel</button>
@@ -4520,6 +4520,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // exact wording doesn't matter. Each cell's value is the teacher's name for that slot.
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (/\.json$/i.test(file.name || "") || file.type === "application/json") {
+      handleImportScheduleJson(file);
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = function (ev) {
       try {
@@ -4601,6 +4606,70 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       e.target.value = "";
     };
     reader.readAsArrayBuffer(file);
+  }
+
+  // استيراد جدول من ملف JSON (تصدير «جدول أحمد»): يُقرأ الجدول الحالي من state فقط
+  // ويُحوَّل إلى إدخالات وكيل {day, period, teacher, className}. مصدر المعلم = assign،
+  // ومصدر المكان = cells (مفتاح "يوم-حصة" صفر-based). يُستبدل جدول الفصول المستوردة فقط.
+  function handleImportScheduleJson(file) {
+    file.text().then(txt => {
+      try {
+        const o = JSON.parse(txt), x = o.state || o;
+        if (o.app && o.app !== "school-timetable") throw 0;
+        if (!x || !Array.isArray(x.classes) || !Array.isArray(x.teachers) || !Array.isArray(x.assign) || !x.cells || typeof x.cells !== "object") throw 0;
+        const tById = {}, cById = {};
+        x.teachers.forEach(t => { if (t && t.id) tById[t.id] = t; });
+        x.classes.forEach(c => { if (c && c.id) cById[c.id] = c; });
+        const dayOn = d => Array.isArray(x.days) ? (!x.days[d] || x.days[d].on !== false) : true;
+        const byClass = {}, claimed = new Set();
+        let skipped = 0, importedEntries = 0;
+        x.assign.forEach(a => {
+          const t = tById[a.tid], c = cById[a.cid];
+          if (!t || !c || !t.n || !c.n) { skipped++; return; }
+          Object.entries(x.cells[a.cid] || {}).forEach(([k, cell]) => {
+            if (!cell || cell.sid !== a.sid) return;
+            const parts = k.split("-").map(Number), d = parts[0], p = parts[1];
+            if (!Number.isFinite(d) || !Number.isFinite(p) || d < 0 || d >= DAYS.length || !dayOn(d) || p < 0 || p + 1 > PERIODS.length) return;
+            const claim = a.cid + "|" + d + "|" + p;
+            if (claimed.has(claim)) return;
+            claimed.add(claim);
+            (byClass[c.n] = byClass[c.n] || []).push({ day: DAYS[d], period: p + 1, teacher: String(t.n).trim(), className: c.n });
+            importedEntries++;
+          });
+        });
+        const importedClassNames = Object.keys(byClass);
+        if (!importedClassNames.length) { showToast("لم يتم العثور على حصص صالحة في ملف JSON — تأكد أنه تصدير من تطبيق «جدول»"); return; }
+        let newClasses = 0, newTeachers = 0;
+        if (!data.teacherPhones) data.teacherPhones = {};
+        if (!data.teacherCivil) data.teacherCivil = {};
+        x.teachers.forEach(t => {
+          const name = String(t.n || "").trim(); if (!name) return;
+          if (!data.teachers.includes(name)) { data.teachers.push(name); newTeachers++; }
+          if (t.m && !data.teacherPhones[name]) data.teacherPhones[name] = String(t.m).trim();
+          if (t.nid && /^[12]\d{9}$/.test(String(t.nid).trim()) && !data.teacherCivil[name]) data.teacherCivil[name] = String(t.nid).trim();
+        });
+        importedClassNames.forEach(className => {
+          if (!data.classes.includes(className)) { data.classes.push(className); newClasses++; }
+        });
+        data.schedule = data.schedule.filter(s => !importedClassNames.includes(s.className));
+        importedClassNames.forEach(className => byClass[className].forEach(entry => data.schedule.push(entry)));
+        saveData();
+        fillDynamicSelects();
+        renderScheduleTable();
+        renderHome();
+        fillQuickClassSelect();
+        updateQuickResult();
+        fillInquirySelects();
+        let msg = `تم استيراد جدول من ملف JSON: ${importedClassNames.length} فصلاً (${importedEntries} حصة)`;
+        if (newClasses) msg += `، ${newClasses} فصل جديد`;
+        if (newTeachers) msg += `، ${newTeachers} معلم جديد`;
+        if (skipped) msg += `، تجاهل ${skipped} إسناد بلا معلم أو فصل`;
+        showToast(msg);
+      } catch (err) {
+        console.error(err);
+        showToast("تعذرت قراءة ملف JSON — تأكد أنه ملف نسخة احتياطية من تطبيق «جدول»");
+      }
+    });
   }
 
   function addItem(kind) {
@@ -17372,7 +17441,7 @@ window.ackHash = async function (civil, noticeId) {
   return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
 };
 /* ===== فحص وجود نسخة أحدث من المنصة (يتجاوز ذاكرة المتصفح المؤقتة) ===== */
-window.APP_BUILD = "2026-12-26-03";
+window.APP_BUILD = "2026-12-26-04";
   try { document.addEventListener("DOMContentLoaded", () => { const v = document.getElementById("appVer"); if (v) v.textContent = "الإصدار " + window.APP_BUILD; }); const v0 = document.getElementById("appVer"); if (v0) v0.textContent = "الإصدار " + window.APP_BUILD; } catch (e) {}
 (function () {
   if (location.protocol.indexOf("http") !== 0) return;
